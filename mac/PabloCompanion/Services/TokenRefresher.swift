@@ -49,7 +49,7 @@ struct TokenRefresher: Sendable {
     private let transport: Transport
     private let logger = Logger(subsystem: AppConstants.appBundleID, category: "TokenRefresher")
 
-    init(apiKey: String, transport: @escaping Transport = TokenRefresher.liveTransport) {
+    init(apiKey: String, transport: @escaping Transport = Self.liveTransport) {
         self.apiKey = apiKey
         self.transport = transport
     }
