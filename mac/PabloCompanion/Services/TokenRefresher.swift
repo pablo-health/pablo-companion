@@ -16,10 +16,18 @@ struct TokenRefresher: Sendable {
         case userDisabled
         case serverError(message: String)
 
+        /// Only these mean the sign-in is over; anything else may pass.
+        var endsSignIn: Bool {
+            switch self {
+            case .tokenRevoked, .userDisabled: true
+            case .networkError, .invalidResponse, .serverError: false
+            }
+        }
+
         var errorDescription: String? {
             switch self {
-            case let .networkError(error):
-                "Network error: \(error.localizedDescription)"
+            case .networkError:
+                "Pablo couldn't connect. Check your internet connection and try again."
             case .invalidResponse:
                 "Invalid response from token service."
             case .tokenRevoked:
@@ -49,13 +57,7 @@ struct TokenRefresher: Sendable {
     func refresh(using refreshToken: String) async throws -> TokenResponse {
         let request = try buildRefreshRequest(refreshToken: refreshToken)
 
-        let data: Data
-        let response: URLResponse
-        do {
-            (data, response) = try await transport(request)
-        } catch {
-            throw RefreshError.networkError(underlying: error)
-        }
+        let (data, response) = try await send(request)
 
         guard let httpResponse = response as? HTTPURLResponse else {
             throw RefreshError.invalidResponse
@@ -80,6 +82,23 @@ struct TokenRefresher: Sendable {
             refreshToken: newRefreshToken,
             expiresIn: expiresIn
         )
+    }
+
+    /// Sends the request, once more if the first attempt got no answer.
+    private func send(_ request: URLRequest) async throws -> (Data, URLResponse) {
+        do {
+            return try await transport(request)
+        } catch where TransientNetworkError.matches(error) {
+            logger.warning("Token refresh retrying: \(TransientNetworkError.category(error), privacy: .public)")
+        } catch {
+            throw RefreshError.networkError(underlying: error)
+        }
+        do {
+            return try await transport(request)
+        } catch {
+            logger.error("Token refresh failed in transit: \(TransientNetworkError.category(error), privacy: .public)")
+            throw RefreshError.networkError(underlying: error)
+        }
     }
 
     private func buildRefreshRequest(refreshToken: String) throws -> URLRequest {

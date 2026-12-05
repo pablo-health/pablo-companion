@@ -209,10 +209,16 @@ final class AuthViewModel {
             throw TokenError.noToken
         }
 
-        // Refresh if within 5-minute buffer of expiry
+        // Renew within 5 minutes of expiry. A renewal that fails without ending
+        // the sign-in leaves a still-valid token usable until it runs out.
         let expiryDate = Date(timeIntervalSince1970: tokenExpiryTimestamp)
         if Date().addingTimeInterval(5 * 60) >= expiryDate {
-            return try await refreshToken()
+            do {
+                return try await refreshToken()
+            } catch let error as TokenRefresher.RefreshError where !error.endsSignIn && Date() < expiryDate {
+                logger.warning("Early token renewal failed; using the current token")
+                return idToken
+            }
         }
 
         return idToken
@@ -425,7 +431,7 @@ final class AuthViewModel {
             }
 
             return response.idToken
-        } catch let refreshError as TokenRefresher.RefreshError {
+        } catch let refreshError as TokenRefresher.RefreshError where refreshError.endsSignIn {
             authState = .tokenExpired
             throw refreshError
         }
