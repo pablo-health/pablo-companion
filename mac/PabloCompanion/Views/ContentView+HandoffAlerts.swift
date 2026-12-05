@@ -34,6 +34,11 @@ struct HandoffAlerts: ViewModifier {
             } message: { message in
                 Text(message)
             }
+            .alert("Your recording is saved", isPresented: $sessionVM.showRecordingSaved) {
+                Button("OK") {}
+            } message: {
+                Text("Pablo will finish uploading it on its own.")
+            }
     }
 }
 

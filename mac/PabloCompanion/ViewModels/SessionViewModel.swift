@@ -26,6 +26,9 @@ final class SessionViewModel {
     var errorMessage: String?
     var showError = false
 
+    /// A session ended without reaching the server, and its audio is queued.
+    var showRecordingSaved = false
+
     /// Set when a 403 indicates the subscription has lapsed.
     /// ContentView observes this to trigger a subscription status refresh.
     var subscriptionBlocked = false
@@ -381,21 +384,43 @@ final class SessionViewModel {
     }
 
     /// Transitions a session to "recording_complete" — called when recording stops.
-    func endSession(_ sessionId: String) async -> Session? {
+    /// `audioSaved`: the session's audio is already queued for upload.
+    func endSession(_ sessionId: String, audioSaved: Bool = false) async -> Session? {
         do {
-            let session = try await apiClient.updateSessionStatus(
-                sessionId: sessionId,
-                status: .recordingComplete
-            )
+            let session = try await markRecordingComplete(sessionId)
             updateLocal(session)
             logger.info("Ended session")
             return session
         } catch {
-            errorMessage = error.localizedDescription
-            showError = true
-            logger.error("Failed to end session: \(error.localizedDescription)")
+            logger.error("Failed to end session: \(TransientNetworkError.category(error), privacy: .public)")
+            // After a sign-out the sign-in screen says why; nothing to add here.
+            guard !Self.signInEnded(by: error) else { return nil }
+            if audioSaved {
+                // The upload's INVALID_STATUS self-heal completes the status later.
+                showRecordingSaved = true
+            } else {
+                errorMessage = "Pablo couldn't end this session. Try again in a moment."
+                showError = true
+            }
             return nil
         }
+    }
+
+    /// Setting recording_complete twice is harmless, so a dropped attempt is retried once.
+    private func markRecordingComplete(_ sessionId: String) async throws -> Session {
+        do {
+            return try await apiClient.updateSessionStatus(sessionId: sessionId, status: .recordingComplete)
+        } catch where TransientNetworkError.matches(error) {
+            return try await apiClient.updateSessionStatus(sessionId: sessionId, status: .recordingComplete)
+        }
+    }
+
+    private static func signInEnded(by error: any Error) -> Bool {
+        switch error {
+        case PabloError.unauthenticated, TokenError.noToken, TokenError.noRefreshToken: return true
+        default: break
+        }
+        return (error as? TokenRefresher.RefreshError)?.endsSignIn ?? false
     }
 
     // MARK: - Session history

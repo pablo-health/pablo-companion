@@ -60,6 +60,10 @@ final class AuthViewModel {
 
     private let logger = Logger(subsystem: AppConstants.appBundleID, category: "AuthViewModel")
 
+    /// How token refreshes reach securetoken.googleapis.com; tests replace it.
+    @ObservationIgnored
+    var refreshTransport: TokenRefresher.Transport = TokenRefresher.liveTransport
+
     /// PKCE code verifier for the current auth flow (RFC 7636).
     private var pkceCodeVerifier: String?
 
@@ -205,10 +209,16 @@ final class AuthViewModel {
             throw TokenError.noToken
         }
 
-        // Refresh if within 5-minute buffer of expiry
+        // Renew within 5 minutes of expiry. A renewal that fails without ending
+        // the sign-in leaves a still-valid token usable until it runs out.
         let expiryDate = Date(timeIntervalSince1970: tokenExpiryTimestamp)
         if Date().addingTimeInterval(5 * 60) >= expiryDate {
-            return try await refreshToken()
+            do {
+                return try await refreshToken()
+            } catch let error as TokenRefresher.RefreshError where !error.endsSignIn && Date() < expiryDate {
+                logger.warning("Early token renewal failed; using the current token")
+                return idToken
+            }
         }
 
         return idToken
@@ -406,7 +416,7 @@ final class AuthViewModel {
             throw TokenError.noAPIKey
         }
 
-        let refresher = TokenRefresher(apiKey: firebaseAPIKey)
+        let refresher = TokenRefresher(apiKey: firebaseAPIKey, transport: refreshTransport)
         do {
             let response = try await refresher.refresh(using: refreshToken)
 
@@ -421,7 +431,7 @@ final class AuthViewModel {
             }
 
             return response.idToken
-        } catch let refreshError as TokenRefresher.RefreshError {
+        } catch let refreshError as TokenRefresher.RefreshError where refreshError.endsSignIn {
             authState = .tokenExpired
             throw refreshError
         }
