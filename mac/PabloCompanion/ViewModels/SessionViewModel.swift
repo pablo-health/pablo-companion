@@ -26,6 +26,9 @@ final class SessionViewModel {
     var errorMessage: String?
     var showError = false
 
+    /// A session ended without reaching the server, and its audio is queued.
+    var showRecordingSaved = false
+
     /// Set when a 403 indicates the subscription has lapsed.
     /// ContentView observes this to trigger a subscription status refresh.
     var subscriptionBlocked = false
@@ -381,7 +384,8 @@ final class SessionViewModel {
     }
 
     /// Transitions a session to "recording_complete" — called when recording stops.
-    func endSession(_ sessionId: String) async -> Session? {
+    /// `audioSaved`: the session's audio is already queued for upload.
+    func endSession(_ sessionId: String, audioSaved: Bool = false) async -> Session? {
         do {
             let session = try await apiClient.updateSessionStatus(
                 sessionId: sessionId,

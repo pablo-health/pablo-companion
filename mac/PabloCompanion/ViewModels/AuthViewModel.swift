@@ -60,6 +60,10 @@ final class AuthViewModel {
 
     private let logger = Logger(subsystem: AppConstants.appBundleID, category: "AuthViewModel")
 
+    /// How token refreshes reach securetoken.googleapis.com; tests replace it.
+    @ObservationIgnored
+    var refreshTransport: TokenRefresher.Transport = TokenRefresher.liveTransport
+
     /// PKCE code verifier for the current auth flow (RFC 7636).
     private var pkceCodeVerifier: String?
 
@@ -406,7 +410,7 @@ final class AuthViewModel {
             throw TokenError.noAPIKey
         }
 
-        let refresher = TokenRefresher(apiKey: firebaseAPIKey)
+        let refresher = TokenRefresher(apiKey: firebaseAPIKey, transport: refreshTransport)
         do {
             let response = try await refresher.refresh(using: refreshToken)
 

@@ -32,11 +32,18 @@ struct TokenRefresher: Sendable {
         }
     }
 
+    /// Sends one request. A parameter so tests can fail the first attempt.
+    typealias Transport = @Sendable (URLRequest) async throws -> (Data, URLResponse)
+
+    static let liveTransport: Transport = { try await URLSession.shared.data(for: $0) }
+
     private let apiKey: String
+    private let transport: Transport
     private let logger = Logger(subsystem: AppConstants.appBundleID, category: "TokenRefresher")
 
-    init(apiKey: String) {
+    init(apiKey: String, transport: @escaping Transport = TokenRefresher.liveTransport) {
         self.apiKey = apiKey
+        self.transport = transport
     }
 
     func refresh(using refreshToken: String) async throws -> TokenResponse {
@@ -45,7 +52,7 @@ struct TokenRefresher: Sendable {
         let data: Data
         let response: URLResponse
         do {
-            (data, response) = try await URLSession.shared.data(for: request)
+            (data, response) = try await transport(request)
         } catch {
             throw RefreshError.networkError(underlying: error)
         }
