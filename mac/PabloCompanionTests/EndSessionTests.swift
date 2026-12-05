@@ -56,7 +56,7 @@ final class StatusPatchStub: URLProtocol, @unchecked Sendable {
 @MainActor
 @Suite("Ending a session", .serialized)
 struct EndSessionTests {
-    private static let lostInRefresh = TokenRefresher.RefreshError.networkError(
+    nonisolated private static let lostInRefresh = TokenRefresher.RefreshError.networkError(
         underlying: URLError(.networkConnectionLost)
     )
 
