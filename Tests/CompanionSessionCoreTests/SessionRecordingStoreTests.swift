@@ -221,7 +221,7 @@ struct SessionRecordingStoreTests {
         #expect(try Data(contentsOf: kept) == garbage)
     }
 
-    @Test func aReadThatFindsNoKeyIsNotFollowedByAWrite() throws {
+    @Test func aReadThatFindsNoKeyIsNotFollowedByAWrite() {
         // The key can be missing for one call and back for the next; an update
         // that read nothing must not write that nothing over the map.
         let dir = Self.tempDir()
