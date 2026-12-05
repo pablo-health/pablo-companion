@@ -385,7 +385,7 @@ final class SessionViewModel {
 
     /// Transitions a session to "recording_complete" — called when recording stops.
     /// `audioSaved`: the session's audio is already queued for upload.
-    func endSession(_ sessionId: String, audioSaved: Bool = false) async -> Session? {
+    func endSession(_ sessionId: String, audioSaved _: Bool = false) async -> Session? {
         do {
             let session = try await apiClient.updateSessionStatus(
                 sessionId: sessionId,
