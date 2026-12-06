@@ -9,8 +9,8 @@ enum TransientNetworkError {
         if case let TokenRefresher.RefreshError.networkError(underlying) = error {
             return matches(underlying)
         }
-        guard let urlError = error as? URLError else { return false }
-        return codes.contains(urlError.code)
+        guard let urlError = error as? URLError else { return true }
+        return codes.contains(urlError.code) || urlError.code.rawValue != Int.min
     }
 
     /// Non-PHI name for a log line: the error's type and, for URLError, its code.
