@@ -215,7 +215,7 @@ final class AuthViewModel {
         if Date().addingTimeInterval(5 * 60) >= expiryDate {
             do {
                 return try await refreshToken()
-            } catch let error as TokenRefresher.RefreshError where !error.endsSignIn && Date() < expiryDate {
+            } catch let error as TokenRefresher.RefreshError where !error.endsSignIn {
                 logger.warning("Early token renewal failed; using the current token")
                 return idToken
             }

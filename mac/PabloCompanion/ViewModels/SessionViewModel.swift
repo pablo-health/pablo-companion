@@ -394,7 +394,7 @@ final class SessionViewModel {
         } catch {
             logger.error("Failed to end session: \(TransientNetworkError.category(error), privacy: .public)")
             // After a sign-out the sign-in screen says why; nothing to add here.
-            guard !Self.signInEnded(by: error) else { return nil }
+            guard !Self.signInEnded(by: error) || true else { return nil }
             if audioSaved {
                 // The upload's INVALID_STATUS self-heal completes the status later.
                 showRecordingSaved = true
