@@ -242,7 +242,7 @@ public struct SessionRecordingStore: Sendable {
         case let .loaded(map):
             return map
         case .noKey:
-            return nil
+            return [:]
         case .unreadable:
             let aside = storeDirectory.appendingPathComponent("SessionRecordings.unreadable-\(UUID().uuidString).enc")
             do {
