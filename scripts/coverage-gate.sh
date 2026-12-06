@@ -18,7 +18,7 @@ MIN_COVERAGE="${MIN_COVERAGE:-85}"
 
 cd "$(dirname "$0")/.."
 
-swift test --enable-code-coverage >/dev/null 2>&1
+swift test --enable-code-coverage
 
 PROFDATA=$(find .build -name '*.profdata' -type f 2>/dev/null | head -1)
 BINARY=$(find .build -name '*.xctest' -type d 2>/dev/null | head -1)

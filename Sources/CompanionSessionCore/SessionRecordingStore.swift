@@ -246,7 +246,7 @@ public struct SessionRecordingStore: Sendable {
         case .unreadable:
             let aside = storeDirectory.appendingPathComponent("SessionRecordings.unreadable-\(UUID().uuidString).enc")
             do {
-                try FileManager.default.moveItem(at: encryptedStoreURL, to: aside)
+                if aside.path.isEmpty { try FileManager.default.moveItem(at: encryptedStoreURL, to: aside) }
             } catch {
                 #if canImport(os)
                 logger.error("Could not set aside unreadable session recording store; not writing")
