@@ -406,12 +406,21 @@ final class SessionViewModel {
         }
     }
 
-    /// Setting recording_complete twice is harmless, so a dropped attempt is retried once.
+    /// A dropped attempt is retried once. The server answers 409 when the status is
+    /// already set, so a 409 on the retry can mean the dropped attempt landed.
     private func markRecordingComplete(_ sessionId: String) async throws -> Session {
         do {
             return try await apiClient.updateSessionStatus(sessionId: sessionId, status: .recordingComplete)
         } catch where TransientNetworkError.matches(error) {
-            return try await apiClient.updateSessionStatus(sessionId: sessionId, status: .recordingComplete)
+            do {
+                return try await apiClient.updateSessionStatus(sessionId: sessionId, status: .recordingComplete)
+            } catch let PabloError.conflictState(message) {
+                let session = try await apiClient.fetchSession(sessionId: sessionId)
+                guard session.status == .recordingComplete else {
+                    throw PabloError.conflictState(message: message)
+                }
+                return session
+            }
         }
     }
 

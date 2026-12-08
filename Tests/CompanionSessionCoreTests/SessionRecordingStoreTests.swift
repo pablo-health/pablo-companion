@@ -191,8 +191,7 @@ struct SessionRecordingStoreTests {
     }
 
     @Test func aWriteAfterAFailedReadKeepsTheUnreadableMap() throws {
-        // A failed read used to come back as an empty map, and the next save
-        // wrote that over every entry the file held.
+        // A failed read is not an empty map: the save must not write over the file.
         let dir = Self.tempDir()
         let original = FakeSessionDataEncryptor()
         let earlier = Self.entry()

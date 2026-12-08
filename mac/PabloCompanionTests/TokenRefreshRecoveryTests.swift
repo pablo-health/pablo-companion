@@ -46,6 +46,14 @@ final class ScriptedTransport: @unchecked Sendable {
     static var revoked: Result<(Data, URLResponse), any Error> {
         reply(status: 400, body: #"{"error":{"message":"TOKEN_EXPIRED"}}"#)
     }
+
+    static var userNotFound: Result<(Data, URLResponse), any Error> {
+        reply(status: 400, body: #"{"error":{"message":"USER_NOT_FOUND"}}"#)
+    }
+
+    static var unavailable: Result<(Data, URLResponse), any Error> {
+        reply(status: 503, body: #"{"error":{"message":"UNAVAILABLE"}}"#)
+    }
 }
 
 @Suite("Token refresh in transit")
@@ -77,6 +85,17 @@ struct TokenRefresherTransitTests {
 
     @Test func aRevokedTokenIsNotRetried() async {
         let script = ScriptedTransport([ScriptedTransport.revoked, ScriptedTransport.refreshed])
+        let refresher = TokenRefresher(apiKey: "test-key", transport: script.transport)
+
+        await #expect(throws: TokenRefresher.RefreshError.self) {
+            _ = try await refresher.refresh(using: "refresh-1")
+        }
+        #expect(script.calls == 1)
+    }
+
+    @Test(arguments: [URLError.Code.cancelled, .badServerResponse, .userAuthenticationRequired])
+    func anErrorOutsideTheTransientSetIsNotRetried(code: URLError.Code) async {
+        let script = ScriptedTransport([.failure(URLError(code)), ScriptedTransport.refreshed])
         let refresher = TokenRefresher(apiKey: "test-key", transport: script.transport)
 
         await #expect(throws: TokenRefresher.RefreshError.self) {
@@ -141,6 +160,28 @@ struct AuthRefreshFailureTests {
         let token = try await viewModel.getValidToken()
 
         #expect(token == "current-token")
+        #expect(viewModel.authState == .authenticated(email: Self.email))
+    }
+
+    @Test func aDeletedAccountSignsOut() async {
+        defer { clearKeys() }
+        let script = ScriptedTransport([ScriptedTransport.userNotFound])
+        let viewModel = signedIn(expiringIn: 120, script: script)
+
+        await #expect(throws: TokenRefresher.RefreshError.self) {
+            _ = try await viewModel.getValidToken()
+        }
+        #expect(viewModel.authState == .tokenExpired)
+    }
+
+    @Test func aBusyTokenServiceKeepsTheClinicianSignedIn() async {
+        defer { clearKeys() }
+        let script = ScriptedTransport([ScriptedTransport.unavailable])
+        let viewModel = signedIn(expiringIn: -60, script: script)
+
+        await #expect(throws: (any Error).self) {
+            _ = try await viewModel.getValidToken()
+        }
         #expect(viewModel.authState == .authenticated(email: Self.email))
     }
 

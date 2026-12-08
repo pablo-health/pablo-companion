@@ -3,17 +3,22 @@ import Foundation
 import Testing
 
 /// Answers status PATCHes for one host, dropping the first `drops` of them the
-/// way a pooled connection the server already closed does.
+/// way a pooled connection the server already closed does. Past the drops a PATCH
+/// gets `patchStatus`, and a GET returns the session in `fetchedStatus`.
 final class StatusPatchStub: URLProtocol, @unchecked Sendable {
     static let host = "end-session.test"
     private static let lock = NSLock()
     nonisolated(unsafe) private static var dropsLeft = 0
     nonisolated(unsafe) private static var received = 0
+    nonisolated(unsafe) private static var patchStatus = 200
+    nonisolated(unsafe) private static var fetchedStatus = "recording_complete"
 
-    static func reset(drops: Int) {
+    static func reset(drops: Int, patchStatus: Int = 200, fetchedStatus: String = "recording_complete") {
         lock.withLock {
             dropsLeft = drops
             received = 0
+            Self.patchStatus = patchStatus
+            Self.fetchedStatus = fetchedStatus
         }
         URLProtocol.registerClass(StatusPatchStub.self)
     }
@@ -31,20 +36,27 @@ final class StatusPatchStub: URLProtocol, @unchecked Sendable {
     }
 
     override func startLoading() {
-        let drop = Self.lock.withLock {
+        let (drop, patchStatus, fetchedStatus) = Self.lock.withLock {
             Self.received += 1
-            guard Self.dropsLeft > 0 else { return false }
+            guard Self.dropsLeft > 0 else { return (false, Self.patchStatus, Self.fetchedStatus) }
             Self.dropsLeft -= 1
-            return true
+            return (true, Self.patchStatus, Self.fetchedStatus)
         }
+        let isPatch = request.httpMethod == "PATCH"
+        let status = isPatch ? patchStatus : 200
         guard !drop, let url = request.url,
-              let response = HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil, headerFields: nil)
+              let response = HTTPURLResponse(url: url, statusCode: status, httpVersion: nil, headerFields: nil)
         else {
             client?.urlProtocol(self, didFailWithError: URLError(.networkConnectionLost))
             return
         }
+        let body = if status == 409 {
+            #"{"error":{"code":"ALREADY_IN_STATUS","message":"Session is already in that status"}}"#
+        } else {
+            #"{"id":"s1","status":"\#(isPatch ? "recording_complete" : fetchedStatus)"}"#
+        }
         client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
-        client?.urlProtocol(self, didLoad: Data(#"{"id":"s1","status":"recording_complete"}"#.utf8))
+        client?.urlProtocol(self, didLoad: Data(body.utf8))
         client?.urlProtocolDidFinishLoading(self)
     }
 
@@ -59,6 +71,10 @@ struct EndSessionTests {
     nonisolated private static let lostInRefresh = TokenRefresher.RefreshError.networkError(
         underlying: URLError(.networkConnectionLost)
     )
+
+    private static func session(status: String) throws -> Session {
+        try JSONDecoder().decode(Session.self, from: Data(#"{"id":"s1","status":"\#(status)"}"#.utf8))
+    }
 
     private func makeViewModel(getToken: @escaping @Sendable () async throws -> String) -> SessionViewModel {
         let viewModel = SessionViewModel()
@@ -79,8 +95,44 @@ struct EndSessionTests {
         #expect(!viewModel.showRecordingSaved)
     }
 
+    @Test func aRetryThatFindsTheEndAlreadyAppliedSucceeds() async throws {
+        // The dropped PATCH landed; only its answer was lost.
+        StatusPatchStub.reset(drops: 1, patchStatus: 409)
+        let viewModel = makeViewModel { "token" }
+        viewModel.todaySessions = try [Self.session(status: "in_progress")]
+
+        let session = await viewModel.endSession("s1")
+
+        #expect(session?.status == .recordingComplete)
+        #expect(viewModel.todaySessions.first?.status == .recordingComplete)
+        #expect(StatusPatchStub.requestCount == 3)
+        #expect(!viewModel.showError)
+        #expect(!viewModel.showRecordingSaved)
+    }
+
+    @Test func aConflictOnTheRetryForASessionNotEndedIsAFailure() async {
+        StatusPatchStub.reset(drops: 1, patchStatus: 409, fetchedStatus: "in_progress")
+        let viewModel = makeViewModel { "token" }
+
+        let session = await viewModel.endSession("s1")
+
+        #expect(session == nil)
+        #expect(viewModel.showError)
+    }
+
+    @Test func aConflictWithoutADropIsNotRetried() async {
+        StatusPatchStub.reset(drops: 0, patchStatus: 409)
+        let viewModel = makeViewModel { "token" }
+
+        let session = await viewModel.endSession("s1")
+
+        #expect(session == nil)
+        #expect(StatusPatchStub.requestCount == 1)
+        #expect(viewModel.showError)
+    }
+
     @Test func aFailedEndWithSavedAudioSaysTheRecordingIsSaved() async {
-        // The 2026-12-05 shape: the token refresh at the end of an hour failed in transit.
+        // The token refresh at the end of a long recording failed in transit.
         let viewModel = makeViewModel { throw Self.lostInRefresh }
 
         let session = await viewModel.endSession("s1", audioSaved: true)

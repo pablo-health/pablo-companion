@@ -64,7 +64,7 @@ struct TokenRefresher: Sendable {
         }
 
         guard (200 ... 299).contains(httpResponse.statusCode) else {
-            throw classifyRefreshError(from: data)
+            throw classifyRefreshError(from: data, statusCode: httpResponse.statusCode)
         }
 
         guard let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
@@ -118,13 +118,13 @@ struct TokenRefresher: Sendable {
         return request
     }
 
-    func classifyRefreshError(from data: Data) -> RefreshError {
+    /// A 4xx other than 429 is the token service's final answer (USER_NOT_FOUND
+    /// included), so it ends the sign-in; a 5xx or 429 may pass.
+    func classifyRefreshError(from data: Data, statusCode: Int) -> RefreshError {
         let body = try? JSONSerialization.jsonObject(with: data) as? [String: Any]
         let errorMessage = (body?["error"] as? [String: Any])?["message"] as? String ?? "Unknown"
-        switch errorMessage {
-        case "TOKEN_EXPIRED", "INVALID_REFRESH_TOKEN": return .tokenRevoked
-        case "USER_DISABLED": return .userDisabled
-        default: return .serverError(message: errorMessage)
-        }
+        if errorMessage == "USER_DISABLED" { return .userDisabled }
+        if (400 ... 499).contains(statusCode), statusCode != 429 { return .tokenRevoked }
+        return .serverError(message: errorMessage)
     }
 }
