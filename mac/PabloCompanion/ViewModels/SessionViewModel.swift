@@ -387,7 +387,7 @@ final class SessionViewModel {
     /// `audioSaved`: the session's audio is already queued for upload.
     func endSession(_ sessionId: String, audioSaved: Bool = false) async -> Session? {
         do {
-            let session = try await markRecordingComplete(sessionId)
+            let session = try await apiClient.markRecordingComplete(sessionId: sessionId)
             updateLocal(session)
             logger.info("Ended session")
             return session
@@ -403,24 +403,6 @@ final class SessionViewModel {
                 showError = true
             }
             return nil
-        }
-    }
-
-    /// A dropped attempt is retried once. The server answers 409 when the status is
-    /// already set, so a 409 on the retry can mean the dropped attempt landed.
-    private func markRecordingComplete(_ sessionId: String) async throws -> Session {
-        do {
-            return try await apiClient.updateSessionStatus(sessionId: sessionId, status: .recordingComplete)
-        } catch where TransientNetworkError.matches(error) {
-            do {
-                return try await apiClient.updateSessionStatus(sessionId: sessionId, status: .recordingComplete)
-            } catch let PabloError.conflictState(message) {
-                let session = try await apiClient.fetchSession(sessionId: sessionId)
-                guard session.status == .recordingComplete else {
-                    throw PabloError.conflictState(message: message)
-                }
-                return session
-            }
         }
     }
 
