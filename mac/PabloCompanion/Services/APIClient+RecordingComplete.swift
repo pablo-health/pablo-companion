@@ -8,15 +8,7 @@ extension APIClient {
         do {
             return try await updateSessionStatus(sessionId: sessionId, status: .recordingComplete)
         } catch where TransientNetworkError.matches(error) {
-            do {
-                return try await updateSessionStatus(sessionId: sessionId, status: .recordingComplete)
-            } catch let PabloError.conflictState(message) {
-                let session = try await fetchSession(sessionId: sessionId)
-                guard session.status == .recordingComplete else {
-                    throw PabloError.conflictState(message: message)
-                }
-                return session
-            }
+            return try await updateSessionStatus(sessionId: sessionId, status: .recordingComplete)
         }
     }
 }

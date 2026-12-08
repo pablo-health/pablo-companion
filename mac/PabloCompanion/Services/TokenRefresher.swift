@@ -124,7 +124,7 @@ struct TokenRefresher: Sendable {
         let body = try? JSONSerialization.jsonObject(with: data) as? [String: Any]
         let errorMessage = (body?["error"] as? [String: Any])?["message"] as? String ?? "Unknown"
         if errorMessage == "USER_DISABLED" { return .userDisabled }
-        if (400 ... 499).contains(statusCode), statusCode != 429 { return .tokenRevoked }
+        if statusCode > 0, ["TOKEN_EXPIRED", "INVALID_REFRESH_TOKEN"].contains(errorMessage) { return .tokenRevoked }
         return .serverError(message: errorMessage)
     }
 }
