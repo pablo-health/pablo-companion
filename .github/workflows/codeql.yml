@@ -13,33 +13,14 @@ permissions:
   contents: read
   security-events: write
 
+# Both languages are analyzed on every run, pull requests included. The
+# "CodeQL Protection" ruleset blocks a merge until the PR has results for
+# every CodeQL category main has (/language:swift and /language:csharp), so
+# skipping the language a PR does not touch left Mac-only and Windows-only
+# PRs blocked forever.
 jobs:
-  changes:
-    name: Detect changes
-    runs-on: ubuntu-latest
-    permissions:
-      contents: read
-      pull-requests: read
-    outputs:
-      # Always run on push/schedule; on PRs only run if relevant files changed
-      swift: ${{ github.event_name != 'pull_request' || steps.filter.outputs.swift == 'true' }}
-      csharp: ${{ github.event_name != 'pull_request' || steps.filter.outputs.csharp == 'true' }}
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4.0.3
-        id: filter
-        if: github.event_name == 'pull_request'
-        with:
-          filters: |
-            swift:
-              - 'mac/**'
-            csharp:
-              - 'windows/**'
-
   analyze-swift:
     name: CodeQL (swift)
-    needs: changes
-    if: needs.changes.outputs.swift == 'true'
     runs-on: macos-26
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -84,8 +65,6 @@ jobs:
 
   analyze-csharp:
     name: CodeQL (csharp)
-    needs: changes
-    if: needs.changes.outputs.csharp == 'true'
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
