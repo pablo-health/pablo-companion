@@ -1,1 +1,68 @@
-* @kurtn-pablo
+# CODEOWNERS — Pablo Companion
+#
+# This file gates review on the paths where a quiet change is hard to notice
+# and expensive to get wrong: how the app is signed, notarized, released and
+# updated, what it is entitled to do on the machine, how it holds a
+# clinician's sign-in, and the repository's own rules and CI. The intent is
+# *not* to review every pull request. Everything else merges once the required
+# checks pass and the approving review the main branch ruleset asks for is in.
+#
+# GitHub matches the LAST entry that matches a path. More-specific paths go
+# below more-general ones.
+#
+# OWNER: @kurtn-pablo. The maintainer's day-to-day account and the project's
+# automation both author pull requests, and GitHub will not let an author
+# approve their own pull request, so the owner is a separate account that
+# authors nothing. Never make an authoring account an owner here: it would
+# deadlock its own pull requests on these paths.
+#
+# NO `*` FALLBACK, on purpose. A `*` entry puts every pull request,
+# dependency bumps included, behind the owner's review.
+
+# ---- Repository rules, CI and release workflows ---------------------------
+# Workflows run from main with the repository's secrets, including the
+# signing certificate, the notarization key and the update-feed signing key,
+# so a change here is a change to what every later run may do.
+/.github/                                        @kurtn-pablo
+# Instructions agents read when they work in this repository, at any depth.
+CLAUDE.md                                        @kurtn-pablo
+AGENTS.md                                        @kurtn-pablo
+/.claude/                                        @kurtn-pablo
+# Git hooks that run on every contributor's commit.
+/.beads/hooks/                                   @kurtn-pablo
+# Where security reports go.
+/SECURITY.md                                     @kurtn-pablo
+
+# ---- Signing, notarization, packaging -------------------------------------
+# The Xcode project carries the signing team, hardened runtime, the
+# entitlements path and the update framework's package reference.
+/mac/PabloCompanion.xcodeproj/project.pbxproj    @kurtn-pablo
+/mac/ExportOptions.plist                         @kurtn-pablo
+/scripts/create-macos-dmg.sh                     @kurtn-pablo
+
+# ---- Entitlements and platform capabilities --------------------------------
+/mac/PabloCompanion/PabloCompanion.entitlements  @kurtn-pablo
+/windows/PabloCompanion/Package.appxmanifest     @kurtn-pablo
+
+# ---- Updates ----------------------------------------------------------------
+# Info.plist holds the update feed URL and the public key every update is
+# verified against.
+/mac/PabloCompanion/Info.plist                   @kurtn-pablo
+
+# ---- Sign-in, tokens and device keys --------------------------------------
+/Sources/CompanionAuthCore/                      @kurtn-pablo
+/Sources/CompanionSessionCore/KeychainStoring.swift @kurtn-pablo
+/mac/PabloCompanion/Services/AuthTokenHelpers.swift @kurtn-pablo
+/mac/PabloCompanion/Services/TokenRefresher.swift   @kurtn-pablo
+/mac/PabloCompanion/Services/KeychainManager.swift  @kurtn-pablo
+/mac/PabloCompanion/Services/SecurityKeychain.swift @kurtn-pablo
+/mac/PabloCompanion/Services/LoopbackServer.swift   @kurtn-pablo
+/mac/PabloCompanion/Services/APIClient+DPoP.swift   @kurtn-pablo
+/mac/PabloCompanion/ViewModels/AuthViewModel*.swift @kurtn-pablo
+/windows/PabloCompanion.Core/DpopProof.cs           @kurtn-pablo
+/windows/PabloCompanion.Core/DeviceEnrollment.cs    @kurtn-pablo
+/windows/PabloCompanion.Core/TokenRefresher.cs      @kurtn-pablo
+/windows/PabloCompanion/Services/CredentialManager.cs @kurtn-pablo
+/windows/PabloCompanion/Services/DeviceKeyService.cs  @kurtn-pablo
+/windows/PabloCompanion/Services/JwtDecoder.cs        @kurtn-pablo
+/windows/PabloCompanion/ViewModels/AuthViewModel.cs   @kurtn-pablo
