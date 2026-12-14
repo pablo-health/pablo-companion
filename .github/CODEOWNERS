@@ -38,7 +38,12 @@ AGENTS.md                                        @kurtn-pablo
 # entitlements path and the update framework's package reference.
 /mac/PabloCompanion.xcodeproj/project.pbxproj    @kurtn-pablo
 /mac/ExportOptions.plist                         @kurtn-pablo
+# The scripts the release workflows run while the signing certificate, the
+# notarization key and the store credentials are in reach. The .sh only calls
+# the .swift, so both are owned.
 /scripts/create-macos-dmg.sh                     @kurtn-pablo
+/scripts/create-macos-dmg.swift                  @kurtn-pablo
+/windows/scripts/store-build.ps1                 @kurtn-pablo
 
 # ---- Entitlements and platform capabilities --------------------------------
 /mac/PabloCompanion/PabloCompanion.entitlements  @kurtn-pablo
