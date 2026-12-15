@@ -37,6 +37,12 @@ AGENTS.md                                        @kurtn-pablo
 # The Xcode project carries the signing team, hardened runtime, the
 # entitlements path and the update framework's package reference.
 /mac/PabloCompanion.xcodeproj/project.pbxproj    @kurtn-pablo
+# The shared schemes: `xcodebuild archive -scheme Pablo` in release-mac.yml runs a
+# scheme's Archive pre-actions after the signing cert and notary key are on disk.
+/mac/PabloCompanion.xcodeproj/xcshareddata/      @kurtn-pablo
+# The xcodeproj loads the repo root as a local package, so the release archive
+# evaluates this manifest.
+/Package.swift                                   @kurtn-pablo
 /mac/ExportOptions.plist                         @kurtn-pablo
 # The scripts the release workflows run while the signing certificate, the
 # notarization key and the store credentials are in reach. The .sh only calls
