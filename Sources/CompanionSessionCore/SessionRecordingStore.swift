@@ -122,7 +122,8 @@ public struct SessionRecordingStore: Sendable {
     public func loadAll() -> [String: RecordingEntry] {
         // Try encrypted store first
         if FileManager.default.fileExists(atPath: encryptedStoreURL.path) {
-            return loadEncrypted() ?? [:]
+            if case let .loaded(map) = loadEncrypted() { return map }
+            return [:]
         }
 
         // Migrate legacy plaintext store if it exists
@@ -146,7 +147,7 @@ public struct SessionRecordingStore: Sendable {
     /// under `new`. Entries that lived elsewhere are untouched, and nothing is
     /// written when no entry changed.
     public func relocateAudio(from old: URL, to new: URL) {
-        let map = loadAll()
+        guard let map = loadForUpdate() else { return }
         var changed = false
         var updated: [String: RecordingEntry] = [:]
         for (sessionId, entry) in map {
@@ -174,14 +175,14 @@ public struct SessionRecordingStore: Sendable {
 
     /// Save a single session→recording mapping, merging with existing entries.
     public func save(sessionId: String, entry: RecordingEntry) {
-        var map = loadAll()
+        guard var map = loadForUpdate() else { return }
         map[sessionId] = entry
         write(map)
     }
 
     /// Forget a session's recording, so nothing on launch adopts it again.
     public func remove(sessionId: String) {
-        var map = loadAll()
+        guard var map = loadForUpdate() else { return }
         guard map.removeValue(forKey: sessionId) != nil else { return }
         write(map)
     }
@@ -209,17 +210,50 @@ public struct SessionRecordingStore: Sendable {
 
     // MARK: - Private Helpers
 
-    private func loadEncrypted() -> [String: RecordingEntry]? {
-        guard let encryptor = makeEncryptor(userEmail) else { return nil }
+    private enum EncryptedRead {
+        case loaded([String: RecordingEntry])
+        case noKey
+        case unreadable
+    }
+
+    private func loadEncrypted() -> EncryptedRead {
+        guard let encryptor = makeEncryptor(userEmail) else { return .noKey }
         do {
             let encrypted = try Data(contentsOf: encryptedStoreURL)
             let json = try encryptor.decrypt(encrypted)
-            return try JSONDecoder().decode([String: RecordingEntry].self, from: json)
+            return try .loaded(JSONDecoder().decode([String: RecordingEntry].self, from: json))
         } catch {
             #if canImport(os)
-            logger.warning("Failed to decrypt session recording store: \(error.localizedDescription)")
+            logger.warning(
+                "Failed to decrypt session recording store: \(String(describing: type(of: error)), privacy: .public)"
+            )
             #endif
+            return .unreadable
+        }
+    }
+
+    /// The map a mutation starts from, or nil when it must not write at all.
+    ///
+    /// A map this key cannot open is moved aside, never written over: it may be
+    /// another account's, or readable again once the right key is back.
+    private func loadForUpdate() -> [String: RecordingEntry]? {
+        guard FileManager.default.fileExists(atPath: encryptedStoreURL.path) else { return loadAll() }
+        switch loadEncrypted() {
+        case let .loaded(map):
+            return map
+        case .noKey:
             return nil
+        case .unreadable:
+            let aside = storeDirectory.appendingPathComponent("SessionRecordings.unreadable-\(UUID().uuidString).enc")
+            do {
+                try FileManager.default.moveItem(at: encryptedStoreURL, to: aside)
+            } catch {
+                #if canImport(os)
+                logger.error("Could not set aside unreadable session recording store; not writing")
+                #endif
+                return nil
+            }
+            return [:]
         }
     }
 
