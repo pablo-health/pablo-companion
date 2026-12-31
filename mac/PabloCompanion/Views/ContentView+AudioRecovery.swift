@@ -10,8 +10,8 @@ extension ContentView {
             recordingVM.activeSessionId = nil
             activeSessionId = nil
             if let sessionId {
-                queueSessionAudioForUpload(sessionId)
-                _ = await sessionVM.endSession(sessionId)
+                let audioSaved = queueSessionAudioForUpload(sessionId)
+                _ = await sessionVM.endSession(sessionId, audioSaved: audioSaved)
                 let segments = recordingVM.allRecordingsForSession(sessionId)
                 if !segments.isEmpty {
                     await transcriptionVM.uploadAudioSegments(segments, sessionId: sessionId)
@@ -64,9 +64,14 @@ extension ContentView {
     /// (re-adding preserves `createdAt` / `retryCount`), so the stop flow can
     /// pre-queue defensively before its network calls and the upload path
     /// re-queues harmlessly.
-    func queueSessionAudioForUpload(_ sessionId: String) {
+    ///
+    /// Returns whether any segment was handed to the queue.
+    @discardableResult
+    func queueSessionAudioForUpload(_ sessionId: String) -> Bool {
+        var queued = false
         for segment in recordingVM.allRecordingsForSession(sessionId) {
             guard let micURL = segment.micPCMFileURL else { continue }
+            queued = true
             transcriptionVM.enqueuePendingAudioUpload(
                 sessionId: sessionId,
                 micPath: micURL.path,
@@ -76,6 +81,7 @@ extension ContentView {
                 sampleRate: segment.sampleRate
             )
         }
+        return queued
     }
 
     /// Picks up recordings whose ID maps back to a known session via
