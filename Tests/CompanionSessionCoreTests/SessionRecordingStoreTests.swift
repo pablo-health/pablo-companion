@@ -182,6 +182,64 @@ struct SessionRecordingStoreTests {
         #expect(Self.makeStore(directory: dir).loadAll().isEmpty)
     }
 
+    // MARK: - A map this key cannot read
+
+    private static func setAside(in dir: URL) -> [URL] {
+        let names = (try? FileManager.default.contentsOfDirectory(atPath: dir.path)) ?? []
+        return names.filter { $0.hasPrefix("SessionRecordings.unreadable") }
+            .map { dir.appendingPathComponent($0) }
+    }
+
+    @Test func aWriteAfterAFailedReadKeepsTheUnreadableMap() throws {
+        // A failed read is not an empty map: the save must not write over the file.
+        let dir = Self.tempDir()
+        let original = FakeSessionDataEncryptor()
+        let earlier = Self.entry()
+        Self.makeStore(directory: dir, encryptor: original).save(sessionId: "session-earlier", entry: earlier)
+
+        let otherKey = Self.makeStore(directory: dir, encryptor: FakeSessionDataEncryptor())
+        otherKey.save(sessionId: "session-now", entry: Self.entry())
+
+        let kept = try #require(Self.setAside(in: dir).first)
+        let map = try JSONDecoder().decode(
+            [String: SessionRecordingStore.RecordingEntry].self,
+            from: original.decrypt(Data(contentsOf: kept))
+        )
+        #expect(map["session-earlier"]?.recordingID == earlier.recordingID)
+        #expect(otherKey.loadAll()["session-now"] != nil)
+    }
+
+    @Test func aCorruptMapIsSetAsideNotOverwritten() throws {
+        let dir = Self.tempDir()
+        let garbage = Data("not a sealed box".utf8)
+        try garbage.write(to: dir.appendingPathComponent("SessionRecordings.enc"))
+
+        Self.makeStore(directory: dir).save(sessionId: "session-now", entry: Self.entry())
+
+        let kept = try #require(Self.setAside(in: dir).first)
+        #expect(try Data(contentsOf: kept) == garbage)
+    }
+
+    @Test func aReadThatFindsNoKeyIsNotFollowedByAWrite() {
+        // The key can be missing for one call and back for the next; an update
+        // that read nothing must not write that nothing over the map.
+        let dir = Self.tempDir()
+        let encryptor = FakeSessionDataEncryptor()
+        Self.makeStore(directory: dir, encryptor: encryptor).save(sessionId: "session-earlier", entry: Self.entry())
+
+        let calls = Box(0)
+        var flaky = SessionRecordingStore(directory: dir, makeEncryptor: { _ in
+            calls.value += 1
+            return calls.value == 1 ? nil : encryptor as SessionDataEncrypting
+        })
+        flaky.userEmail = "therapist@pablo.health"
+        flaky.save(sessionId: "session-now", entry: Self.entry())
+
+        let all = Self.makeStore(directory: dir, encryptor: encryptor).loadAll()
+        #expect(all["session-earlier"] != nil)
+        #expect(Self.setAside(in: dir).isEmpty)
+    }
+
     @Test func aKeylessReadReturnsEmptyRatherThanDestroying() {
         // Losing the key must not read as "the map is empty" and then get
         // persisted over real data — the shape of the Windows cache-poisoning bug.
