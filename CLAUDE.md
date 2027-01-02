@@ -6,7 +6,6 @@
 
 - **Planning vs. implementing**: When asked to create a "design doc", "plan", "tasks", or "beads issues/epics", do NOT start implementing code. Focus exclusively on documentation and issue creation unless explicitly asked to implement.
 - **Confirm deliverables first**: When `/work` is invoked or a task is started, always confirm the specific deliverable before beginning. Ask a single clarifying question if the intent is ambiguous.
-- **No AI attribution in commits**: No "Co-Authored-By: Claude" lines. Commits are the developer's work, assisted by tools.
 
 ---
 
